@@ -59,6 +59,6 @@ Anahtar kelimeler: randevu, sıra, yer ayırtmak, ne zaman gelebilirim
 
 ## Kullanılan teknolojiler
 
-Python, Flask, scikit-learn (TF-IDF), Groq API (Llama), Anthropic Claude API
+Python, Flask, scikit-learn (TF-IDF), Groq API (gpt-oss), Anthropic Claude API
 
 *Not: "Kahve Durağı" hayali bir işletmedir; adres ve telefon bilgileri örnektir.*

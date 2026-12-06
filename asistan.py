@@ -32,7 +32,7 @@ BILGI_DOSYASI = KLASOR / "bilgi_bankasi.md"
 KAYIT_DOSYASI = KLASOR / "cevaplanamayan_sorular.csv"
 
 GROQ_ANAHTARI = os.getenv("GROQ_API_KEY", "").strip()
-GROQ_MODELI = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+GROQ_MODELI = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
 CLAUDE_ANAHTARI = os.getenv("ANTHROPIC_API_KEY", "").strip()
 CLAUDE_MODELI = os.getenv("CLAUDE_MODEL", "claude-haiku-5-5")
 
@@ -124,7 +124,9 @@ def groq_ile_cevapla(sistem: str, mesajlar: list[dict]) -> str:
         headers={"Authorization": f"Bearer {GROQ_ANAHTARI}"},
         json={
             "model": GROQ_MODELI,
-            "max_tokens": 400,
+            # gpt-oss "düşünen" bir model; düşünme payı da bu sınıra dahil
+            "max_completion_tokens": 1024,
+            "reasoning_effort": "low",  # basit sorular için uzun düşünmeye gerek yok
             "temperature": 0.3,  # düşük = daha tutarlı, daha az "yaratıcı" cevaplar
             "messages": [{"role": "system", "content": sistem}] + mesajlar,
         },
@@ -133,8 +135,30 @@ def groq_ile_cevapla(sistem: str, mesajlar: list[dict]) -> str:
     if yanit.status_code == 429:
         # Ücretsiz kotanın dolması: para kesilmez, sadece bir süre cevap gelmez
         raise RuntimeError("Groq ücretsiz kullanım sınırı doldu, biraz sonra tekrar deneyin")
+    if yanit.status_code in (400, 404) and "model" in yanit.text.lower():
+        # Model kapatılmış veya adı yanlış: kullanılabilir modelleri listele
+        raise RuntimeError(f"'{GROQ_MODELI}' modeli kullanılamıyor. "
+                           f"Kullanılabilir modeller: {groq_modelleri()}. "
+                           f".env dosyasındaki GROQ_MODEL satırını bunlardan biriyle değiştir.")
+    if yanit.status_code == 401:
+        raise RuntimeError("Groq API anahtarı geçersiz. .env dosyasındaki anahtarı kontrol et.")
     yanit.raise_for_status()
-    return yanit.json()["choices"][0]["message"]["content"].strip()
+
+    cevap = (yanit.json()["choices"][0]["message"].get("content") or "").strip()
+    if not cevap:
+        raise RuntimeError("Model boş cevap döndürdü")
+    return cevap
+
+
+def groq_modelleri() -> str:
+    """Hesabın erişebildiği Groq modellerinin listesini döndürür."""
+    import requests
+    try:
+        yanit = requests.get("https://api.groq.com/openai/v1/models",
+                             headers={"Authorization": f"Bearer {GROQ_ANAHTARI}"}, timeout=15)
+        return ", ".join(sorted(m["id"] for m in yanit.json().get("data", [])))
+    except Exception:
+        return "(liste alınamadı, console.groq.com/docs/models sayfasına bak)"
 
 
 def claude_ile_cevapla(sistem: str, mesajlar: list[dict]) -> str:
